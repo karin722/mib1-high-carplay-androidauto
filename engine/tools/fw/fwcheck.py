@@ -27,6 +27,8 @@ is read from the files only; nothing is run):
   native          the libraries carplayd loads and every symbol it takes from
                   them; DMRCClient; io-media and nvaudio channel names
   green menu      GEM.jar fingerprint (the launcher's menu format)
+  fixed numbers   hmicheck.py: the rear camera's display context, context 250 /
+                  displayable 99 unused, the audio labels, the hook's look-ups
 Firmware stays local (build/fwcheck is ignored by git): never publish it.
 """
 import hashlib
@@ -42,6 +44,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "build", "fwcheck")
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools", "mib", "hook"))
+import hmicheck  # noqa: E402
 import j9rom  # noqa: E402
 
 # app.img paths (the app partition, /mnt/app on the unit)
@@ -294,6 +297,10 @@ def profile(name, source):
     p["lsctng"] = bool(os.path.isfile(bp) and "de.vw.mib.lsctng.internal.Activator" in open(bp, errors="replace").read())
     j, shapes = java_profile(jxe, d)
     p["java"] = j
+    items, rows = hmicheck.check(jxe)
+    p["hmi"] = items
+    with open(os.path.join(d, "hmicheck.txt"), "w") as f:
+        f.write(hmicheck.report(items, rows))
     with open(os.path.join(d, "shapes.json"), "w") as f:
         json.dump(shapes, f, indent=0, sort_keys=True)
     p["skins"] = skins(app)
@@ -401,6 +408,12 @@ def compare(ref, name):
             item("CHECK", "tile numbers", "%s = %d, but its class has start-up code: the hook reads it" % (fld, v))
         else:
             item("OK", "tile numbers", "%s = %d (read by name by the hook%s)" % (fld[:40], v, "" if v == dflt else "; S1054 had %d" % dflt))
+    # numbers fixed in carplayd, and the hook's look-ups (no reference needed)
+    if "hmi" in T:
+        for state, area, text in T["hmi"]:
+            item(state, area, text)
+    else:
+        item("CHECK", "rear camera", "profile made before hmicheck.py: make it again")
     # tile picture
     sk = T["skins"]
     bad = [s for s in sk if s["mif"] is None or s["size"] != [196, 200, 4]]

@@ -28,7 +28,7 @@ else
 QNX_RUN    = $(DOCKER) "docker run --rm -v $(CURDIR):/src $(QNX_IMG) sh -c '$(1)'"
 endif
 
-.PHONY: tile-check car-rehearsal replay-real stack-check pcmfs-qemu hook hook-j9 hook-qnx ctl-test nv-test carplayd-test all test replay-test qnx sdcard-tools qemu-plan swdec swdec-qemu mock-tests gem3-check h264wp-test clean
+.PHONY: hmicheck-test hmi-check tile-check car-rehearsal replay-real stack-check pcmfs-qemu hook hook-j9 hook-qnx ctl-test nv-test carplayd-test all test replay-test qnx sdcard-tools qemu-plan swdec swdec-qemu mock-tests gem3-check h264wp-test clean
 
 all: $(BUILD)/test_proto $(BUILD)/cpcapture
 
@@ -60,8 +60,28 @@ $(BUILD)/h264/.staged: $(wildcard $(CLIPS)/*.h264) $(wildcard $(CLIPS)/expected/
 	cp $(CLIPS)/expected/*.framecrc $(BUILD)/expected/
 	touch $@
 
-test: $(BUILD)/test_proto
+test: $(BUILD)/test_proto hmicheck-test
 	./$(BUILD)/test_proto
+
+# tools/fw/hmicheck.py on made-up images (no firmware file needed)
+hmicheck-test:
+	python3 -I tests/hmicheck_test.py
+
+# A firmware's screen software on its own, without S1054's files or your unit's
+# app.img: make hmi-check JXE=/path/to/0260-lsd.jxe. The hook is compiled against
+# our stubs (without Launcher.java, which needs the unit's DSITracer.jar and is
+# not used by Install), every Java call checked against that lsd.jxe, then
+# hmicheck.py. Report: build/hmicheck/report.txt
+HMIC := $(BUILD)/hmicheck
+hmi-check:
+	@test -f "$(JXE)" || { echo "usage: make hmi-check JXE=<file>-lsd.jxe"; exit 1; }
+	mkdir -p $(HMIC)/stubs $(HMIC)/classes
+	javac -nowarn -source 8 -target 8 -encoding UTF-8 -d $(HMIC)/stubs $$(find java/stubs -name '*.java')
+	javac -nowarn -source 8 -target 8 -encoding UTF-8 -cp $(HMIC)/stubs -d $(HMIC)/classes \
+	  $$(find java/src -name '*.java' ! -name Launcher.java)
+	python3 -I java/j9api.py dump "$(JXE)" $(HMIC)/api.txt
+	@a=0; python3 -I java/j9api.py check $(HMIC)/api.txt $(HMIC)/classes || a=1; \
+	  python3 -I tools/fw/hmicheck.py "$(JXE)" $(HMIC)/report.txt && [ $$a = 0 ]
 
 clean:
 	rm -rf $(BUILD)
