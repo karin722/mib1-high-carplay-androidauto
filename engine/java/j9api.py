@@ -61,11 +61,12 @@ def check(api, root):
             return True
         return any(has(s, mem, seen) for s in supers[cls] if s != "-")
 
-    bad = 0
+    bad = checked = 0
     for dp, _, fs in os.walk(root):
         for fn in fs:
             if not fn.endswith(".class"):
                 continue
+            checked += 1
             d = open(os.path.join(dp, fn), "rb").read()
             cp, tags = j14check.parse_cp(d)
             for ref in j14check.names(cp, tags):
@@ -81,6 +82,9 @@ def check(api, root):
                 if not ok:
                     print("%s: not in unit's class library: %s" % (fn, ref))
                     bad += 1
+    if not checked:  # nothing compiled: nothing was checked, never "0 problems"
+        print("API check: no .class file in %s - build the hook first" % root)
+        return 1
     print("API check: %d problem(s)" % bad)
     return bad
 
